@@ -1,0 +1,140 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>THE KINGDOMS</title>
+<style>
+  *{box-sizing:border-box} body{margin:0;background:#14251d;color:#fff;font-family:system-ui,Arial}
+  header{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:10px 14px;background:#203b2b;border-bottom:3px solid #8bb85b}
+  h1{font-size:clamp(18px,4vw,28px);margin:0;color:#ffe58a;letter-spacing:2px}
+  #stats{font-weight:700;color:#ffe58a}
+  main{max-width:1000px;margin:auto;padding:12px}
+  #game{display:block;width:100%;height:auto;aspect-ratio:16/9;background:#76b95b;border:4px solid #d5b76b;border-radius:8px;image-rendering:pixelated}
+  .bar{display:flex;flex-wrap:wrap;gap:8px;justify-content:space-between;align-items:center;margin:10px 0}
+  button{border:2px solid #f1d58a;border-radius:8px;background:#365c3b;color:white;font-weight:700;padding:9px 13px;cursor:pointer}
+  button:hover{background:#527e45} button:disabled{opacity:.5;cursor:not-allowed}
+  #message{min-height:28px;color:#ffe58a;font-weight:700}
+  .panel{background:#203b2b;border:2px solid #64884c;border-radius:8px;padding:10px;margin-top:10px}
+  #touch{display:none;grid-template-columns:repeat(3,54px);grid-template-rows:repeat(2,48px);gap:5px;justify-content:center;margin:12px}
+  #touch button{padding:4px;font-size:18px;touch-action:none}
+  @media(max-width:700px){#touch{display:grid}.bar{justify-content:center}}
+  .small{font-size:13px;color:#d7e8d1}
+</style>
+</head>
+<body>
+<header><h1>👑 THE KINGDOMS</h1><div id="stats">🪙 0 coins　❤️ 5</div></header>
+<main>
+  <canvas id="game" width="960" height="540" aria-label="The Kingdoms game"></canvas>
+  <div class="bar">
+    <div id="message">Explore the Forest Kingdom. Collect coins and find the shop!</div>
+    <div>
+      <button id="shopBtn">🏪 Shop</button>
+      <button id="houseBtn">🏡 House</button>
+      <button id="saveBtn">💾 Save</button>
+      <button id="resetBtn">↻ Restart</button>
+    </div>
+  </div>
+  <section class="panel">
+    <b>Controls:</b> WASD or arrow keys to move · Walk near the spider and press SPACE to attack · Walk into coins to collect them · Walk to the glowing portal.
+    <div class="small">This is a single-player starter version. Online multiplayer, public trading, and online publishing need a hosted game server and website.</div>
+  </section>
+  <div id="touch">
+    <span></span><button data-key="ArrowUp">▲</button><span></span>
+    <button data-key="ArrowLeft">◀</button><button data-key="ArrowDown">▼</button><button data-key="ArrowRight">▶</button>
+  </div>
+</main>
+<script>
+(() => {
+const canvas=document.getElementById('game'), ctx=canvas.getContext('2d');
+const stats=document.getElementById('stats'), msg=document.getElementById('message');
+const keys={}; let coins=0, hp=5, potions=0, sword=false, kingdom='Forest Kingdom';
+let player={x:110,y:270,w:25,h:32,speed:3.1,dir:1,attack:0};
+let spider={x:790,y:270,hp:8,max:8,alive:true,hit:0};
+let items=[{x:210,y:150},{x:300,y:390},{x:470,y:105},{x:565,y:420},{x:690,y:160},{x:390,y:275},{x:870,y:390}];
+let houseBuilt=false, portalOpen=true, gameOver=false;
+const saved=localStorage.getItem('kingdomsSave');
+if(saved){try{const s=JSON.parse(saved);coins=s.coins||0;hp=s.hp||5;potions=s.potions||0;sword=!!s.sword;houseBuilt=!!s.houseBuilt;}catch(e){}}
+function say(t){msg.textContent=t}
+function updateStats(){stats.textContent=`🪙 ${coins} coins　❤️ ${hp}　🧪 ${potions}`;}
+function rect(x,y,w,h,c){ctx.fillStyle=c;ctx.fillRect(Math.round(x),Math.round(y),w,h)}
+function text(t,x,y,size=18,color='#fff'){ctx.font=`bold ${size}px monospace`;ctx.fillStyle=color;ctx.fillText(t,x,y)}
+function drawTree(x,y){rect(x+12,y+24,12,28,'#76502d');rect(x,y+5,36,30,'#246b36');rect(x+6,y-5,24,22,'#368c3d');rect(x+8,y+4,6,6,'#70b84c')}
+function draw(){
+  rect(0,0,960,540,'#78bd60');
+  // pixel grass pattern
+  for(let y=0;y<540;y+=48)for(let x=(y%96?20:0);x<960;x+=70)rect(x,y,3,3,'#5ca34d');
+  // paths
+  rect(0,245,960,65,'#c6a36a');rect(440,0,65,540,'#c6a36a');
+  for(let x=0;x<960;x+=32){rect(x,260,14,3,'#d9bc85');}
+  // pond
+  rect(45,45,150,85,'#3d9bc0');rect(55,55,50,8,'#83d6dc');rect(120,90,45,6,'#83d6dc');
+  // trees
+  [[230,35],[310,45],[570,35],[880,45],[65,360],[230,440],[550,470],[890,445],[720,55],[40,170]].forEach(p=>drawTree(...p));
+  // house
+  rect(80,350,100,72,'#d8b67a');rect(70,340,120,22,'#8e4434');rect(120,382,25,40,'#68452d');rect(92,370,18,18,'#8bd5e5');text('HOME',105,440,12);
+  // shop
+  rect(720,355,120,85,'#e4c17b');rect(710,345,140,24,'#a64b3c');rect(760,390,28,50,'#68452d');rect(728,375,30,20,'#91d8e8');text('SHOP',755,460,15,'#fff3b0');
+  // portal
+  ctx.fillStyle='#4c2c88';ctx.fillRect(870,220,54,95);ctx.fillStyle='#bd83ff';ctx.fillRect(880,230,34,75);ctx.fillStyle='#e6c7ff';ctx.fillRect(889,240,16,55);text('PORTAL',856,335,12);
+  // coins
+  for(const it of items){ctx.fillStyle='#ffdc36';ctx.beginPath();ctx.arc(it.x,it.y,9,0,Math.PI*2);ctx.fill();ctx.fillStyle='#fff2a0';ctx.fillRect(it.x-2,it.y-6,4,12)}
+  // spider boss
+  if(spider.alive){
+    const x=spider.x,y=spider.y;
+    ctx.strokeStyle='#261b29';ctx.lineWidth=7;
+    for(let i=-1;i<=1;i++){ctx.beginPath();ctx.moveTo(x-8,y+i*7);ctx.lineTo(x-34,y+i*17);ctx.moveTo(x+8,y+i*7);ctx.lineTo(x+34,y+i*17);ctx.stroke()}
+    ctx.fillStyle='#342238';ctx.beginPath();ctx.arc(x,y,25,0,Math.PI*2);ctx.fill();
+    ctx.fillStyle='#f34d4d';ctx.fillRect(x-12,y-7,7,7);ctx.fillRect(x+6,y-7,7,7);
+    text('SPIDER BOSS',x-65,y-43,15,'#ffe8a6');
+    rect(x-38,y-34,76,7,'#45202a');rect(x-38,y-34,76*(spider.hp/spider.max),7,'#e94b55');
+  } else text('SPIDER BOSS DEFEATED!',650,205,15,'#fff0a0');
+  // player
+  rect(player.x+5,player.y+21,7,11,'#4b3159');rect(player.x+14,player.y+21,7,11,'#4b3159');
+  rect(player.x+3,player.y+8,19,17,'#3479c9');rect(player.x+5,player.y,16,13,'#f0bd8c');
+  rect(player.x+3,player.y-3,20,6,'#6b4228');rect(player.x+16,player.y+5,3,3,'#222');
+  if(player.attack>0){rect(player.x+(player.dir>0?24:-18),player.y+7,18,5,'#e9edf5')}
+  text(kingdom,15,28,19,'#fff5c4');
+  text('Find the Spider Boss and explore!',15,520,13,'#173d23');
+  updateStats();
+}
+function near(a,b,d=65){return Math.hypot(a.x-b.x,a.y-b.y)<d}
+function move(){
+ if(gameOver)return;
+ let dx=0,dy=0;
+ if(keys.ArrowLeft||keys.a)dx--;if(keys.ArrowRight||keys.d)dx++;
+ if(keys.ArrowUp||keys.w)dy--;if(keys.ArrowDown||keys.s)dy++;
+ if(dx||dy){const len=Math.hypot(dx,dy);player.x+=dx/len*player.speed;player.y+=dy/len*player.speed;if(dx)player.dir=Math.sign(dx)}
+ player.x=Math.max(8,Math.min(927,player.x));player.y=Math.max(35,Math.min(490,player.y));
+ player.attack=Math.max(0,player.attack-1);
+ items=items.filter(it=>{if(Math.hypot(player.x-it.x,player.y-it.y)<23){coins+=1;say('You found a coin!');return false}return true});
+ if(spider.alive&&near(player,spider,42)&&Math.random()<.012){hp=Math.max(0,hp-1);say('The Spider Boss got you! Move away or attack.');if(hp===0){gameOver=true;say('You ran out of hearts. Press Restart to try again.');}}
+ if(player.x>860&&player.y>205&&player.y<330){kingdom='Ice Kingdom';say('Portal discovered! Ice Kingdom unlocked in the next update.');player.x=820}
+}
+function attack(){
+ if(!spider.alive||!near(player,spider,100)){say('No boss nearby. Find the Spider Boss on the east side!');return}
+ spider.hp-=sword?2:1;player.attack=8;
+ if(spider.hp<=0){spider.alive=false;coins+=30;say('You defeated the Spider Boss! +30 coins!');}
+ else say('You hit the Spider Boss!');
+}
+function shop(){
+ const choice=prompt(`KINGDOM SHOP\nCoins: ${coins}\n1. Health potion (5 coins)\n2. Wooden sword (10 coins)\nType 1 or 2:`);
+ if(choice==='1'&&coins>=5){coins-=5;potions++;say('Potion purchased! Press H to use it.')}
+ else if(choice==='2'&&coins>=10){coins-=10;sword=true;say('Wooden sword purchased! Your attacks are stronger.')}
+ else if(choice!==null)say('Not enough coins or invalid choice.');
+ updateStats();
+}
+function buildHouse(){if(houseBuilt){say('You already own a little house!');return}if(coins>=15){coins-=15;houseBuilt=true;say('You built your own house! Welcome home.')}else say('A house costs 15 coins. Collect more coins!');}
+function save(){localStorage.setItem('kingdomsSave',JSON.stringify({coins,hp,potions,sword,houseBuilt}));say('Game saved on this device!')}
+function restart(){if(confirm('Restart the game? Your saved progress stays safe.')){player={x:110,y:270,w:25,h:32,speed:3.1,dir:1,attack:0};hp=5;spider={x:790,y:270,hp:8,max:8,alive:true,hit:0};gameOver=false;say('New adventure! Collect coins and find the shop.');}}
+document.addEventListener('keydown',e=>{const k=e.key.toLowerCase();keys[k]=true;keys[e.key]=true;if([' ','ArrowUp','ArrowDown','ArrowLeft','ArrowRight'].includes(e.key))e.preventDefault();if(e.key===' ')attack();if(k==='h'&&potions>0&&hp<5){potions--;hp=Math.min(5,hp+2);say('You used a potion!');updateStats();}});
+document.addEventListener('keyup',e=>{keys[e.key.toLowerCase()]=false;keys[e.key]=false});
+document.getElementById('shopBtn').onclick=shop;
+document.getElementById('houseBtn').onclick=buildHouse;
+document.getElementById('saveBtn').onclick=save;
+document.getElementById('resetBtn').onclick=restart;
+document.querySelectorAll('#touch button').forEach(b=>{const k=b.dataset.key;b.addEventListener('pointerdown',e=>{e.preventDefault();keys[k]=true});['pointerup','pointerleave','pointercancel'].forEach(ev=>b.addEventListener(ev,()=>keys[k]=false));});
+function loop(){move();draw();requestAnimationFrame(loop)} loop();
+})();
+</script>
+</body></html>
